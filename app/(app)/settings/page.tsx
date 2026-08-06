@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
-import { Users, Building, CheckCircle2, Lock, Plus, Mail, User as UserIcon, Shield, RefreshCw } from "lucide-react";
+import { Users, Building, CheckCircle2, Lock, Plus, Mail, User as UserIcon, RefreshCw, Trash2 } from "lucide-react";
 
 export default function SettingsPage() {
   const { data: session } = useSession();
+  const currentUserId = (session?.user as any)?.id;
   const userRole = (session?.user as any)?.role || "ANALYST";
   const workspaceName = (session?.user as any)?.workspaceName || "Acme Corp SaaS";
 
@@ -77,6 +78,40 @@ export default function SettingsPage() {
     }
   };
 
+  const handleRoleChange = async (memberId: string, newRole: string) => {
+    try {
+      const res = await fetch(`/api/members/${memberId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: newRole }),
+      });
+
+      if (res.ok) {
+        setMembers((prev) =>
+          prev.map((m) => (m.id === memberId ? { ...m, role: newRole } : m))
+        );
+      }
+    } catch (e) {
+      console.error("Failed to update role", e);
+    }
+  };
+
+  const handleRemoveMember = async (memberId: string) => {
+    if (!confirm("Are you sure you want to remove this team member?")) return;
+
+    try {
+      const res = await fetch(`/api/members/${memberId}`, {
+        method: "DELETE",
+      });
+
+      if (res.ok) {
+        setMembers((prev) => prev.filter((m) => m.id !== memberId));
+      }
+    } catch (e) {
+      console.error("Failed to remove member", e);
+    }
+  };
+
   return (
     <div className="max-w-4xl mx-auto space-y-8">
       {/* Workspace Overview Header */}
@@ -103,7 +138,7 @@ export default function SettingsPage() {
               <Users className="w-5 h-5 text-red-500" /> Team Members & RBAC Roles
             </h3>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Role permissions dictate who can ingest feedback, manage triage, or view read-only reports.
+              Admins can assign roles, invite teammates, or remove members from the workspace.
             </p>
           </div>
           {userRole === "ADMIN" ? (
@@ -115,7 +150,7 @@ export default function SettingsPage() {
             </button>
           ) : (
             <span className="text-[11px] text-zinc-500 font-mono flex items-center gap-1">
-              <Lock className="w-3 h-3" /> Admin role required to invite members
+              <Lock className="w-3 h-3" /> Admin role required to manage roles
             </span>
           )}
         </div>
@@ -129,25 +164,59 @@ export default function SettingsPage() {
             {members.map((member) => (
               <div key={member.id} className="py-3.5 flex items-center justify-between text-xs">
                 <div>
-                  <p className="font-semibold text-white">{member.name}</p>
+                  <p className="font-semibold text-white flex items-center gap-2">
+                    {member.name}
+                    {member.id === currentUserId && (
+                      <span className="text-[10px] text-red-400 font-mono font-normal">(You)</span>
+                    )}
+                  </p>
                   <p className="text-zinc-400 font-mono text-[11px]">{member.email}</p>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span
-                    className={`px-2.5 py-1 rounded font-mono font-bold text-[11px] ${
-                      member.role === "ADMIN"
-                        ? "bg-red-950 text-red-300 border border-red-800"
-                        : member.role === "ANALYST"
-                        ? "bg-zinc-800 text-zinc-300"
-                        : "bg-zinc-900 text-zinc-400 border border-zinc-800"
-                    }`}
-                  >
-                    {member.role}
-                  </span>
+                  {userRole === "ADMIN" ? (
+                    <select
+                      value={member.role}
+                      onChange={(e) => handleRoleChange(member.id, e.target.value)}
+                      className={`px-2.5 py-1 rounded text-xs font-semibold font-mono focus:outline-none border cursor-pointer ${
+                        member.role === "ADMIN"
+                          ? "bg-red-950 text-red-300 border-red-800"
+                          : member.role === "ANALYST"
+                          ? "bg-amber-950 text-amber-300 border-amber-800"
+                          : "bg-zinc-800 text-zinc-300 border-zinc-700"
+                      }`}
+                    >
+                      <option value="ADMIN">ADMIN</option>
+                      <option value="ANALYST">ANALYST</option>
+                      <option value="VIEWER">VIEWER</option>
+                    </select>
+                  ) : (
+                    <span
+                      className={`px-2.5 py-1 rounded font-mono font-bold text-[11px] ${
+                        member.role === "ADMIN"
+                          ? "bg-red-950 text-red-300 border border-red-800"
+                          : member.role === "ANALYST"
+                          ? "bg-zinc-800 text-zinc-300"
+                          : "bg-zinc-900 text-zinc-400 border border-zinc-800"
+                      }`}
+                    >
+                      {member.role}
+                    </span>
+                  )}
+
                   <span className="text-emerald-400 text-[11px] font-mono flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3" /> Active
                   </span>
+
+                  {userRole === "ADMIN" && member.id !== currentUserId && (
+                    <button
+                      onClick={() => handleRemoveMember(member.id)}
+                      title="Remove Member"
+                      className="p-1.5 text-zinc-500 hover:text-red-400 hover:bg-red-950/40 rounded transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
